@@ -21,6 +21,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -215,6 +216,9 @@ void json_tokener_reset(struct json_tokener *tok)
 	tok->depth = 0;
 	tok->err = json_tokener_success;
 	tok->high_surrogate = 0;
+	/* Discard any UTF-8 decoder state carried from a previous chunk or
+	 * document, so a reused/reset tokener parses the next input on its own. */
+	tok->str = NULL;
 }
 
 struct json_object *json_tokener_parse(const char *str)
@@ -324,11 +328,41 @@ struct json_object *json_tokener_parse_verbose(const char *str, enum json_tokene
 static locale_t c_numeric_locale = (locale_t)0;
 #endif /* HAVE_USELOCALE */
 
+/* UTF-8 decoder state carried between incremental calls.
+ *
+ * json_tokener_validate_utf8() needs to remember, while processing a
+ * multibyte sequence, how many continuation bytes are still expected (in the
+ * low byte of the state word) and the leading byte (in the next byte, so the
+ * first continuation can be range-checked to reject overlong forms, surrogate
+ * halves and code points above U+10FFFF).  When json_tokener_parse_ex() is
+ * fed a document in chunks, a multibyte sequence can straddle two calls, so
+ * this state must live in the tokener rather than in a local variable of one
+ * call.
+ *
+ * The size and member layout of the public struct json_tokener are part of
+ * the ABI and must not change, so no field may be added.  The deprecated
+ * `char *str` member is a historical leftover that nothing inside json-c
+ * reads or writes any more, so its storage is reused to hold the packed
+ * decoder state (a small unsigned int that is never dereferenced as a
+ * pointer).  It is zero for a fresh or reset tokener.
+ */
+static unsigned int json_tokener_utf8_state_load(const struct json_tokener *tok)
+{
+	return (unsigned int)(uintptr_t)tok->str;
+}
+
+static void json_tokener_utf8_state_store(struct json_tokener *tok, unsigned int utf8_state)
+{
+	tok->str = (char *)(uintptr_t)utf8_state;
+}
+
 struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *str, int len)
 {
 	struct json_object *obj = NULL;
 	char c = '\1';
-	unsigned int nBytes = 0;
+	/* Initialize from the state carried over from the previous chunk; the
+	 * updated value is stored back at the `out:` label. */
+	unsigned int nBytes = json_tokener_utf8_state_load(tok);
 	unsigned int *nBytesp = &nBytes;
 
 #ifdef HAVE_USELOCALE
@@ -1387,8 +1421,24 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 	} /* while(PEEK_CHAR) */
 
 out:
-	if ((tok->flags & JSON_TOKENER_VALIDATE_UTF8) && (nBytes != 0))
+	/* Persist the UTF-8 decoder state so a multibyte sequence split across
+	 * two calls to json_tokener_parse_ex() is completed by the next chunk.
+	 * nBytes is zero once every sequence processed so far is complete. */
+	json_tokener_utf8_state_store(tok, nBytes);
+
+	if ((tok->flags & JSON_TOKENER_VALIDATE_UTF8) && (nBytes != 0) &&
+	    (tok->err != json_tokener_continue))
 	{
+		/* The call ended in the middle of a multibyte sequence and the
+		 * parser is not merely waiting for another input chunk.  That
+		 * means the input stream itself ends mid-sequence (for example
+		 * the terminating NUL was reached while a sequence was pending,
+		 * in which case the validator rejects the NUL as a non
+		 * continuation byte and tok->err is already the utf8 error), or
+		 * a different grammar error was hit first.  Report malformed
+		 * UTF-8.  When tok->err == json_tokener_continue the partial
+		 * sequence is an ordinary chunk boundary: the state stored above
+		 * is carried into the next call and parsing continues. */
 		tok->err = json_tokener_error_parse_utf8_string;
 	}
 	if (c && (state == json_tokener_state_finish) && (tok->depth == 0) &&
@@ -1427,6 +1477,15 @@ out:
 	 * (e.g. json_object_object_add() failed above), obj still holds its last
 	 * reference and must be released here to avoid leaking it. */
 	json_object_put(obj);
+
+	if (tok->err != json_tokener_continue)
+	{
+		/* A fatal result (including an invalid UTF-8 sequence) must not
+		 * leave decoder state behind.  The API requires json_tokener_reset()
+		 * before reuse after a fatal error anyway; clearing here also keeps
+		 * an accidental reuse-without-reset from carrying stale state. */
+		json_tokener_utf8_state_store(tok, 0);
+	}
 
 	MC_DEBUG("json_tokener_parse_ex: error %s at offset %d\n", json_tokener_errors[tok->err],
 	         tok->char_offset);

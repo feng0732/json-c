@@ -32,6 +32,7 @@ test_cases = [
   ['test_null', 'test_null.expected'],
   ['test_parse', 'test_parse.expected'],
   ['test_parse_int64', 'test_parse_int64.expected'],
+  ['test_utf8_chunk', 'test_utf8_chunk.expected'],
   ['test_printbuf', 'test_printbuf.expected'],
   ['test_set_serializer', 'test_set_serializer.expected'],
   ['test_set_value', 'test_set_value.expected'],

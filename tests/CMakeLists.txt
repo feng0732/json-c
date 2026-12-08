@@ -32,6 +32,7 @@ set(ALL_TEST_NAMES
     test_parse
     test_parse_int64
     test_printbuf
+    test_utf8_chunk
     test_set_serializer
     test_set_value
     test_strerror

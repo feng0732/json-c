@@ -158,8 +158,12 @@ static int parseit(int fd, int (*callback)(struct json_object *))
 		}
 		if (json_tokener_get_error(tok) != json_tokener_success)
 		{
-			fprintf(stderr, "Failed at offset %lu: unexpected end of data\n",
-			        (unsigned long)total_read);
+			/* The NUL probe finalizes an input whose chunks ended on a
+			 * partial token (including a multibyte UTF-8 sequence split
+			 * across reads); report the precise reason. */
+			fprintf(stderr, "Failed at offset %lu: %s\n",
+			        (unsigned long)total_read,
+			        json_tokener_error_desc(json_tokener_get_error(tok)));
 			json_tokener_free(tok);
 			return 1;
 		}

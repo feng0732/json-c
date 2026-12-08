@@ -614,9 +614,30 @@ struct incremental_step
     // utf-8 encoding
     {"\x22\xe4\xb8\x96\xe7\x95\x8c\x22", -1, -1, json_tokener_success, 1,
      JSON_TOKENER_VALIDATE_UTF8},
-    {"\x22\xe4\xb8", -1, 3, json_tokener_error_parse_utf8_string, 0, JSON_TOKENER_VALIDATE_UTF8},
-    {"\x96\xe7\x95\x8c\x22", -1, 0, json_tokener_error_parse_utf8_string, 1,
+    /* A multi-byte sequence split across incremental calls must be accepted:
+     * the UTF-8 decoder state is carried between calls.  Together these two
+     * chunks are "\xe4\xb8\x96\xe7\x95\x8c" ("\xe4\xb8\x96" = U+4E16,
+     * "\xe7\x95\x8c" = U+754C).  The first chunk ends after the first two
+     * bytes of the three-byte U+4E16 sequence. */
+    {"\x22\xe4\xb8", -1, 3, json_tokener_continue, 0, JSON_TOKENER_VALIDATE_UTF8},
+    {"\x96\xe7\x95\x8c\x22", -1, -1, json_tokener_success, 1,
      JSON_TOKENER_VALIDATE_UTF8},
+    /* A four-byte sequence (U+25415) split one byte at a time, with the
+     * leading byte's range check spanning the first two calls. */
+    {"\x22\xf0", -1, 2, json_tokener_continue, 0, JSON_TOKENER_VALIDATE_UTF8},
+    {"\xa5", -1, 1, json_tokener_continue, 0, JSON_TOKENER_VALIDATE_UTF8},
+    {"\x91", -1, 1, json_tokener_continue, 0, JSON_TOKENER_VALIDATE_UTF8},
+    {"\x95\x22", -1, -1, json_tokener_success, 1, JSON_TOKENER_VALIDATE_UTF8},
+    /* The same split sequences are still rejected when the bytes are not
+     * well-formed, even if the bad byte lands in a later chunk.  The bad
+     * continuation is the first byte of the second chunk, so its offset is 0
+     * relative to that call. */
+    {"\x22\xed", -1, 2, json_tokener_continue, 0, JSON_TOKENER_VALIDATE_UTF8},
+    {"\xa0\x80\x22", -1, 0, json_tokener_error_parse_utf8_string, 1,
+     JSON_TOKENER_VALIDATE_UTF8},
+    {"\x22\xe4\xb8\x4e\x22", -1, 3, json_tokener_error_parse_utf8_string, 1,
+     JSON_TOKENER_VALIDATE_UTF8},
+    /* The same well-formed document parses fine without validation. */
     {"\x22\xe4\xb8\x96\xe7\x95\x8c\x22", -1, -1, json_tokener_success, 1, 0},
     {"\x22\xcf\x80\xcf\x86\x22", -1, -1, json_tokener_success, 1, JSON_TOKENER_VALIDATE_UTF8},
     {"\x22\xf0\xa5\x91\x95\x22", -1, -1, json_tokener_success, 1, JSON_TOKENER_VALIDATE_UTF8},

@@ -172,6 +172,17 @@ typedef struct json_tokener json_tokener;
  * json_tokener_get_error(tok) will return
  * json_tokener_error_parse_utf8_string
  *
+ * Validation is stream-oriented: the UTF-8 decoder state is kept in the
+ * tokener across calls, so a multi-byte character may be split across
+ * arbitrary chunks passed to successive json_tokener_parse_ex() calls and is
+ * accepted as long as the bytes together form well-formed UTF-8.  An
+ * incomplete sequence at the end of a call is reported as
+ * json_tokener_continue when more input may follow; once the input is known
+ * to be complete (for example by passing the terminating '\0' in `len`, as
+ * described for json_tokener_parse_ex()), a truncated sequence is rejected
+ * with json_tokener_error_parse_utf8_string.  json_tokener_reset() discards
+ * any carried decoder state.
+ *
  * This flag is not set by default.
  *
  * @see json_tokener_set_flags()

@@ -1,0 +1,26 @@
+valid   valid                        7 bytes, chunks 1..8 (exact + NUL)
+valid   valid                        4 bytes, chunks 1..5 (exact + NUL)
+valid   valid                        8 bytes, chunks 1..9 (exact + NUL)
+valid   valid                        6 bytes, chunks 1..7 (exact + NUL)
+valid   valid                        6 bytes, chunks 1..7 (exact + NUL)
+valid   valid                        6 bytes, chunks 1..7 (exact + NUL)
+valid   valid                        13 bytes, chunks 1..14 (exact + NUL)
+valid   valid                        35 bytes, chunks 1..36 (exact + NUL)
+valid   valid                        29 bytes, chunks 1..30 (exact + NUL)
+valid   valid                        16 bytes, chunks 1..17 (exact + NUL)
+valid   valid                        24 bytes, chunks 1..25 (exact + NUL)
+valid   valid                        26 bytes, chunks 1..27 (exact + NUL)
+invalid invalid                      rejected for chunks 1..6
+invalid invalid                      rejected for chunks 1..7
+invalid invalid                      rejected for chunks 1..5
+invalid invalid                      rejected for chunks 1..6
+invalid invalid                      rejected for chunks 1..6
+invalid invalid                      rejected for chunks 1..6
+invalid invalid                      rejected for chunks 1..7
+invalid invalid                      rejected for chunks 1..7
+invalid invalid                      rejected for chunks 1..5
+invalid invalid                      rejected for chunks 1..6
+invalid invalid                      rejected for chunks 1..7
+boundary 32768               3-byte char split across two reads
+reuse/reset                 100 rounds byte-at-a-time + 200 fail/reset cycles
+PASS test_utf8_chunk: 1269 checks passed
